@@ -1,0 +1,367 @@
+---
+title: "Reflection on Labelled Data in R"
+subtitle: "W10 Reflection Essay"
+author: "Leeann Lewis-Waddell"
+institute: "IBM 6500, Cal Poly Pomona"
+date: "`r Sys.Date()`"
+format: 
+  revealjs:
+    theme: [serif, custom.scss]
+    width: 1600
+    height: 900
+    logo: logo.svg
+    footer: "Reflection on Labelled Data in R | IBM 6500"
+    transition: slide
+    transition-speed: default
+    incremental: false
+    toc: true
+    toc-depth: 2
+    toc-title: "Roadmap"
+    slide-number: true
+    scrollable: true
+    smaller: true
+    code-fold: false
+    code-overflow: wrap
+    number-sections: false
+    number-depth: 5
+    embed-resources: true
+    css: styles.css
+    title-slide-attributes:
+      data-background-color: "#3f4a3c"
+bibliography: references.bib
+editor: visual
+execute: 
+  echo: true
+  message: false
+  warning: false
+  freeze: auto
+---
+
+## Prompt 1a: What is labelled data?
+
+::: {.prompt}
+**Prompt:** In Step 1, you learned how to read SPSS data into RStudio and conduct EDA and hypothesis testing. What is labelled data? Does your MSDM CEP involve labelled data? Explain why or why not.
+:::
+
+:::: {.columns}
+::: {.column width="55%"}
+Labelled data is data that carries its own descriptions. Each value is stored as a number, but the file also keeps:
+
+::: {.incremental}
+- **Variable labels:** the full question text, such as "Employees are courteous"
+- **Value labels:** what each code means, such as 1 = "Strongly Disagree" and 5 = "Strongly Agree"
+:::
+
+::: {.fragment}
+SPSS (.sav) files store this metadata. When R reads a .sav file with `haven::read_sav()`, the labels come along, so I don't have to flip back to the questionnaire to know what `q3 = 4` means.[^1]
+:::
+:::
+
+::: {.column width="45%"}
+::: {.fragment .fade-in}
+**Why it beats CSV or Excel**
+
+A CSV keeps only the numbers or only the text. The SPSS export from Qualtrics keeps both, which is why the Step 2 materials recommend reading the .sav file into R instead [@jung_initial_cleaning].
+:::
+:::
+::::
+
+[^1]: The `haven` package stores these as a `haven_labelled` class, and `labelled` and `sjlabelled` add tools to read and change the labels.
+
+## Seeing labelled data in action
+
+Here is the raw Case 31 file from the workshop, read straight from the course repo [@jung_case31_repo].
+
+```{r}
+#| output-location: column
+library(tidyverse)
+library(haven)
+library(labelled)
+
+efcu <- read_sav(
+  "https://raw.githubusercontent.com/jaejungca/case31/HEAD/Case%2031%20Data_efcu_1.sav"
+)
+
+# variable label and value labels travel with the data
+efcu |> select(q3) |> var_label()
+efcu |> select(q3) |> val_labels()
+```
+
+::: aside
+Case 31 is the Employees Federal Credit Union survey used in the SPSS to R workshop [@ccidm_spss_to_r].
+:::
+
+::: {.notes}
+Point out that q3 arrives with its question text attached. In the workshop materials, the five point agreement labels were added with set_value_labels() because the raw file did not have them all.
+:::
+
+## Prompt 1a continued: Does my CEP involve labelled data?
+
+::: {.prompt}
+**Prompt:** Does your MSDM CEP involve labelled data? Explain why or why not.
+:::
+
+My CEP is **Building Sustainable Demand for The Restaurant at Kellogg Ranch (RKR)**. My objective, AO1 "Newsletter Design and Reservation Growth," tests how the design of RKR's section in The Collins Concierge newsletter affects reservations.
+
+. . .
+
+**Short answer: yes, through our team survey.**
+
+::: {.incremental}
+- **Team survey:** Our Qualtrics survey has been approved and is pending a pilot run in spring. Qualtrics can export results as an SPSS (.sav) file, which keeps the question text and what each answer code means. Reading that file with `read_sav()` gives us labelled data in R, just like the coffee shop survey in Steps 2 and 3.
+- **AO1 newsletter data:** My own AO1 data is behavioral, not survey data: "Reserve a Table" click rates, attributed OpenTable reservations, and the format condition for each issue (button placement in Fall, image vs. video in Spring).
+:::
+
+. . .
+
+The newsletter data won't arrive with labels built in. It comes as plain CSV exports, shown on the next slide. Still, the labelled data mindset applies. I can add labels myself, for example 1 = "Image" and 2 = "Video," so every table and chart in my report reads clearly.
+
+::: aside
+The survey should be exported as an SPSS file, not CSV. A CSV export drops the labels.
+:::
+
+::: {.notes}
+Two data sources: the Qualtrics survey brings labelled data once the spring pilot runs, while the AO1 click and reservation data needs labels added by hand.
+:::
+
+## A look at my email data
+
+My email analytics came as 14 CSV exports. Reading them all at once shows what unlabelled data looks like.
+
+```{r}
+#| output-location: column
+files <- list.files("data/email", pattern = "\\.csv$",
+                    full.names = TRUE)
+
+email <- files |>
+  set_names(basename) |>
+  map(read_csv, show_col_types = FALSE) |>
+  list_rbind(names_to = "file")
+
+glimpse(email)
+```
+
+## What the export tells me
+
+:::: {.columns}
+::: {.column width="50%"}
+```{r}
+# two exports have identical contents
+same <- files |>
+  map_chr(\(f) paste(readLines(f), collapse = "\n")) |>
+  duplicated()
+sum(same)
+
+# views by device, duplicate export removed
+email |>
+  filter(file %in% basename(files[!same]),
+         Dimension == "device") |>
+  count(Name, wt = Count, name = "views") |>
+  mutate(percent = round(views / sum(views) * 100, 1))
+```
+:::
+
+::: {.column width="50%"}
+::: {.incremental}
+- **No labels:** The file only has `Dimension`, `Name`, `Count`, and `Percentage`. Nothing says which issue each file is.
+- **Text where numbers belong:** `Percentage` reads in as text ("59%"), so it needs `parse_number()` before any math.
+- **Duplicate export:** Two files are exact copies. The Step 2 lesson applies: check before counting.
+:::
+:::
+::::
+
+::: aside
+These exports don't yet include a "Reserve a Table" link, so the AO1 tests will need issues that carry the RKR section.
+:::
+
+## Prompt 1b: Which techniques fit my CEP?
+
+::: {.prompt}
+**Prompt:** What techniques are relevant for your MSDM CEP? Please elaborate on how these approaches might help you address your AO for CEP.
+:::
+
+| Technique from Step 1 | How it helps AO1 |
+|---|---|
+| **`count()` + `mutate(percent = n / sum(n))`** | Quick check of how many issues and clicks fall in each format before any testing |
+| **Recoding and labelling** (`set_value_labels()`, `case_when()`) | Turns condition codes into readable names so results are clear to RKR staff |
+| **Descriptive statistics** (`describe()`) | Summarizes average click rate and reservations per issue for each format |
+| **Two sample t-test** | Compares average click rate between the two formats |
+| **Chi-square test** | Tests whether clicked vs. not clicked depends on format |
+| **Quarto reporting** | Each new issue's data can be added and the whole report re-rendered |
+
+: Step 1 techniques mapped to AO1 {.striped}
+
+. . .
+
+The workshop showed these tests on Case 31 [@ccidm_spss_to_r].
+
+. . .
+
+::: {.callout-note}
+## Coming in spring: our CEP survey
+Our team survey has been approved and is pending a pilot run in spring. That brings labelled data into the CEP, so the rest of the Step 1 toolkit comes into play:
+
+- **`read_sav()` and `view_df()`:** import the survey with its labels and build a data dictionary
+- **Recoding and reverse coding:** fix any scale codes or reverse worded items before analysis
+- **Reliability, EFA, and PCA:** check that any multi-item scales hold together
+- **Composite indices:** average scale items with `rowMeans()` once they pass those checks
+
+The pilot is also the right time to catch coding problems early, before the full launch.
+:::
+
+::: {.notes}
+The biggest win is reproducibility. A Quarto report can be re-run each time a new newsletter issue comes in, instead of rebuilding charts by hand.
+:::
+
+## Prompt 2: Describing the initial cleaning
+
+::: {.prompt}
+**Prompt:** In Step 2, you saw the initial data cleaning process. Describe it and what lessons you got from it.
+:::
+
+The study surveyed consumers about coffee shop visits during and after the pandemic. Data came from the Prolific panel in two waves, November through December 2023 [@jung_initial_cleaning].
+
+. . .
+
+**The process, in order:**
+
+::: {.incremental}
+1. **Screening survey:** A two minute survey asked which hospitality businesses people had visited. The list held ten business types, so the coffee shop focus stayed hidden.
+2. **Eligibility:** Only adults who visited a coffee shop and stayed at least 15 minutes were invited. About one in four people qualified.
+3. **Re-asking in the main study:** The coffee shop question was asked again. Some people answered differently the second time and were removed.
+4. **Attention and comprehension checks:** Extra questions filtered out bots and inattentive people.
+5. **Prolific data:** Two CSV files (one per wave) were read in. Only paid submissions were kept, including a few "returned" or "timed out" cases judged usable.
+6. **Qualtrics data:** The SPSS file was read with `read_sav()`. It started at 1,185 rows and 209 variables.
+7. **Join and document:** The two sources were joined, and `view_df()` built a data dictionary.
+:::
+
+## Lessons from the initial cleaning
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.fragment}
+**Lesson 1: Design protects the data.** Hiding the target business in a list of ten kept people from guessing the "right" answer just to qualify.
+:::
+
+::: {.fragment}
+**Lesson 2: Screening costs money.** Every person who passed the screener and then failed the repeat question was a paid response that could not be used.
+:::
+:::
+
+::: {.column width="50%"}
+::: {.fragment}
+**Lesson 3: Keep the metadata.** Reading the .sav file instead of a CSV keeps question text and response labels together.
+:::
+
+::: {.fragment}
+**Lesson 4: Use judgment, not only rules.** Some "timed out" responses were still good, so the team checked them instead of dropping them automatically.
+:::
+:::
+::::
+
+::: {.notes}
+The budget point surprised me most. Wave one helped the team estimate eligibility and cost, which set how many more people they could afford to invite in wave two.
+:::
+
+## Prompt 3: Describing the further cleaning
+
+::: {.prompt}
+**Prompt:** In Step 3, you saw the next phase of data cleaning. Describe it and what the key takeaways are.
+:::
+
+The second phase started with the 800 cases from phase one and checked the data question by question [@jung_further_cleaning].
+
+. . .
+
+::: {.incremental}
+1. **System checks:** Confirmed IDs were unique. One ID appeared twice but belonged to two real people on different coasts, so both stayed. Survey duration was reviewed with `describe()`.
+2. **Frequency checks:** A small custom function ran `count()` and percentages on each variable to spot odd codes.
+3. **Recoding gaps:** Some 7 point items were stored as 1, 7, 8, 9, 10, 11, 12 because survey items had been deleted and re-added. `case_match()` mapped them back to 1 through 7.
+4. **Reverse coding:** Reverse worded items, such as being comfortable sharing a water bottle, were flipped with `8 - x` so high always means high.
+5. **Fixing labels:** Some items had labels running in the wrong direction and were corrected.
+6. **Verifying recodes:** A `group_by()` on old and new values confirmed every old code matched exactly one new code.
+7. **Logic based screening:** People who said they noticed vaccination signs, handwashing, or social distancing more often than mask wearing were flagged.
+:::
+
+## Key takeaways from the further cleaning
+
+::: {.columns}
+::: {.column width="45%"}
+**Notice failure counts**
+
+| Times failed | People |
+|---|---|
+| 0 | 648 |
+| 1 | 112 |
+| 2 | 31 |
+
+: Results of the consistency checks {.striped}
+
+In total, 152 people failed at least one check.
+:::
+
+::: {.column width="55%"}
+::: {.incremental}
+- **Messy data is normal.** Even after screening, the codes behind the scales were wrong in places.
+- **Always confirm a recode.** The one to one check makes errors obvious.
+- **Combine signals.** A person was removed only if they failed the check two or more times **and** finished in under 10 or over 30 minutes. That rule removed 9 people.
+- **Don't be too picky.** The video framed the extra trim as optional. Recoding and reverse coding were not.
+:::
+:::
+:::
+
+::: aside
+Final sample after all further cleaning: **736** of 800.
+:::
+
+## Prompt 4: Big differences and impact
+
+::: {.prompt}
+**Prompt:** What are the big differences between the two approaches and the impact on the final sample size and response quality?
+:::
+
+| | **Initial cleaning (Step 2)** | **Further cleaning (Step 3)** |
+|---|---|---|
+| **Focus** | Who belongs in the sample | Whether each answer is coded and consistent |
+| **Unit of review** | The participant | The variable and the response pattern |
+| **Main tools** | Screening rules, payment status, attention checks, joining data | `count()`, `case_match()`, reverse coding, label fixes, logic checks |
+| **Sample size** | 1,185 Qualtrics records down to 800 | 800 down to 736 |
+| **Quality gain** | Removes ineligible, unpaid, and inattentive people | Makes averages meaningful and removes inconsistent answers |
+
+: Initial vs. further cleaning {.striped .hover}
+
+## What the comparison tells me
+
+::: {.r-fit-text}
+Phase one removed the most people.
+:::
+
+. . .
+
+Phase two removed far fewer, only 64 cases, but it changed the most **values**. Without it, averages on the broken 7 point scales would sit outside the 1 to 7 range and mean nothing.
+
+. . .
+
+::: {.callout-tip}
+## My takeaway for future projects
+Clean the sample first, then clean the answers. Recoding and labelling are required no matter how strict the screening is. Extra trimming is a judgment call that trades sample size for quality.
+:::
+
+::: {.notes}
+End on the trade off. Each extra rule improves quality a little but costs sample size, and the team has already paid for those responses.
+:::
+
+# References {background-color="#3f4a3c"}
+
+## References
+
+::: {#refs}
+:::
+
+# Appendix {background-color="#3f4a3c"}
+
+## GitHub Pages
+
+View this deck online: PAGES_LINK_PENDING
+
+**Quarto features used in this deck:** incremental lists, manual incremental pauses, scrollable overflow, columns, speaker notes (press **S**), footer and logo, asides, footnotes, a custom title slide, slide transitions, fragments, the ready-made `serif` theme customized with Sass variables (`custom.scss`), CSS classes (`styles.css`), a fitted text block, a callout, and citations from a `.bib` file.
